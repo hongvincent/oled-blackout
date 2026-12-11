@@ -286,9 +286,9 @@ class OLEDBlackoutApp:
 
     def _show_paik_intro(self, win: tk.Toplevel, win_w: int, win_h: int) -> None:
         """Nam June Paik inspired video-art OSD help overlay scaled to display aspect & refresh rate."""
-        scale = max(0.75, min(2.2, min(win_w / 1920.0, win_h / 1080.0) * 1.15))
-        box_w = int(520 * scale)
-        box_h = int(220 * scale)
+        scale = max(0.75, min(2.0, min(win_w / 1920.0, win_h / 1080.0) * 1.1))
+        box_w = int(640 * scale)
+        box_h = int(260 * scale)
         canvas = tk.Canvas(
             win,
             width=box_w,
@@ -342,22 +342,22 @@ class OLEDBlackoutApp:
 
                 # RGB Glitch Title
                 cx = box_w // 2
-                ty = int(62 * scale)
-                f_title = ("Consolas", max(12, int(22 * scale)), "bold")
-                f_main = ("Consolas", max(8, int(11 * scale)))
-                f_sub = ("Consolas", max(8, int(10 * scale)))
+                ty = int(72 * scale)
+                f_title = ("Consolas", max(11, int(18 * scale)), "bold")
+                f_main = ("Consolas", max(8, int(10 * scale)))
+                f_sub = ("Consolas", max(7, int(9 * scale)))
 
                 canvas.create_text(cx - int(2 * scale) + jitter_x, ty + jitter_y, text="OLED // BLACKOUT", fill="#ff0055", font=f_title)
                 canvas.create_text(cx + int(2 * scale) - jitter_x, ty - jitter_y, text="OLED // BLACKOUT", fill="#00f0ff", font=f_title)
                 canvas.create_text(cx, ty, text="OLED // BLACKOUT", fill="#f8fafc", font=f_title)
 
                 # Minimalist Help Guide
-                line_y = int(96 * scale)
-                canvas.create_line(int(60 * scale), line_y, box_w - int(60 * scale), line_y, fill="#334155")
-                dismiss_txt = "ESC / DOUBLE-CLICK  →  WAKE" if self.config.get("dismiss_mode") == "esc_dblclick" else "CLICK / ANY KEY  →  WAKE"
-                canvas.create_text(cx, int(122 * scale), text=dismiss_txt, fill="#94a3b8", font=f_main)
-                canvas.create_text(cx, int(146 * scale), text=f"{hotkey_hint}  →  TOGGLE", fill="#38bdf8", font=f_main)
-                canvas.create_text(cx, int(170 * scale), text="TRAY RIGHT-CLICK  →  SETTINGS", fill="#64748b", font=f_sub)
+                line_y = int(112 * scale)
+                canvas.create_line(int(56 * scale), line_y, box_w - int(56 * scale), line_y, fill="#334155")
+                dismiss_txt = "ESC / DOUBLE-CLICK  ->  WAKE" if self.config.get("dismiss_mode") == "esc_dblclick" else "CLICK / ANY KEY  ->  WAKE"
+                canvas.create_text(cx, int(142 * scale), text=dismiss_txt, fill="#94a3b8", font=f_main)
+                canvas.create_text(cx, int(170 * scale), text=f"{hotkey_hint}  ->  TOGGLE", fill="#38bdf8", font=f_main)
+                canvas.create_text(cx, int(198 * scale), text="TRAY RIGHT-CLICK  ->  SETTINGS", fill="#64748b", font=f_sub)
 
                 win.after(self.frame_ms, _animate)
             elif elapsed <= intro_dur + collapse_dur:
