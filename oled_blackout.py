@@ -4,6 +4,7 @@ import os
 import queue
 import sys
 import threading
+import time
 import tkinter as tk
 import webbrowser
 from typing import Any, Dict, List
@@ -18,6 +19,7 @@ from platform_utils import (
     get_config_dir,
     get_idle_seconds,
     get_monitors,
+    get_refresh_rate,
     is_autostart_enabled,
     set_autostart,
 )
@@ -69,6 +71,7 @@ class OLEDBlackoutApp:
         self.is_animating = False
         self.windows: List[tk.Toplevel] = []
         self.cmd_queue: queue.Queue[str] = queue.Queue()
+        self.frame_ms = max(4, round(1000 / get_refresh_rate()))
 
         self.root = tk.Tk()
         self.root.withdraw()
@@ -276,15 +279,16 @@ class OLEDBlackoutApp:
 
         if self.windows:
             self.windows[0].focus_force()
-            self._show_paik_intro(self.windows[0])
+            _, _, tw, th, _ = targets[0]
+            self._show_paik_intro(self.windows[0], tw, th)
 
-        self._fade_in(0.0)
+        self._fade_in(time.perf_counter())
 
-    def _show_paik_intro(self, win: tk.Toplevel) -> None:
-        """Nam June Paik inspired video-art OSD help overlay that fades into pure black."""
-        w = win.winfo_screenwidth()
-        h = win.winfo_screenheight()
-        box_w, box_h = 520, 220
+    def _show_paik_intro(self, win: tk.Toplevel, win_w: int, win_h: int) -> None:
+        """Nam June Paik inspired video-art OSD help overlay scaled to display aspect & refresh rate."""
+        scale = max(0.75, min(2.2, min(win_w / 1920.0, win_h / 1080.0) * 1.15))
+        box_w = int(520 * scale)
+        box_h = int(220 * scale)
         canvas = tk.Canvas(
             win,
             width=box_w,
@@ -303,95 +307,89 @@ class OLEDBlackoutApp:
             canvas.bind("<Button-3>", lambda e: self.hide_blackout())
 
         hotkey_hint = "CMD + OPT + B" if SYSTEM == "Darwin" else "CTRL + ALT + B"
-        frames = [0]
+        start_t = time.perf_counter()
+        intro_dur = 1.65
+        collapse_dur = 0.25
 
         def _animate():
             if not self.is_blackout or not canvas.winfo_exists():
                 return
-            step = frames[0]
-            frames[0] += 1
+            elapsed = time.perf_counter() - start_t
             canvas.delete("all")
 
-            # Phase 1 (0..22): Glitch & CRT scanlines, Phase 2 (23..32): Collapse to horizontal line & vanish
-            if step <= 22:
-                jitter_x = (-2, 2, -1, 1, 0)[step % 5] if step < 10 else 0
-                jitter_y = (1, -1, 0)[step % 3] if step < 8 else 0
+            if elapsed <= intro_dur:
+                tick = int(elapsed * 20)
+                jitter_x = int(((-2, 2, -1, 1, 0)[tick % 5]) * scale) if elapsed < 0.7 else 0
+                jitter_y = int(((1, -1, 0)[tick % 3]) * scale) if elapsed < 0.55 else 0
 
                 # CRT scanlines
-                for y in range(8, box_h, 6):
-                    color = "#0d131a" if (y + step) % 12 == 0 else "#060608"
-                    canvas.create_line(10, y, box_w - 10, y, fill=color)
+                step_y = max(4, int(6 * scale))
+                pad = int(10 * scale)
+                for y in range(pad, box_h, step_y):
+                    color = "#0d131a" if (y + tick) % (step_y * 2) == 0 else "#060608"
+                    canvas.create_line(pad, y, box_w - pad, y, fill=color)
 
                 # Neon RGB frame
+                p1, p2 = int(12 * scale), int(16 * scale)
                 canvas.create_rectangle(
-                    12 + jitter_x, 12, box_w - 12 + jitter_x, box_h - 12,
+                    p1 + jitter_x, p1, box_w - p1 + jitter_x, box_h - p1,
                     outline="#00f0ff", width=1
                 )
                 canvas.create_rectangle(
-                    16 - jitter_x, 16, box_w - 16 - jitter_x, box_h - 16,
+                    p2 - jitter_x, p2, box_w - p2 - jitter_x, box_h - p2,
                     outline="#ff0055", width=1
                 )
 
                 # RGB Glitch Title
                 cx = box_w // 2
-                canvas.create_text(
-                    cx - 2 + jitter_x, 62 + jitter_y,
-                    text="OLED // BLACKOUT",
-                    fill="#ff0055",
-                    font=("Consolas", 22, "bold"),
-                )
-                canvas.create_text(
-                    cx + 2 - jitter_x, 62 - jitter_y,
-                    text="OLED // BLACKOUT",
-                    fill="#00f0ff",
-                    font=("Consolas", 22, "bold"),
-                )
-                canvas.create_text(
-                    cx, 62,
-                    text="OLED // BLACKOUT",
-                    fill="#f8fafc",
-                    font=("Consolas", 22, "bold"),
-                )
+                ty = int(62 * scale)
+                f_title = ("Consolas", max(12, int(22 * scale)), "bold")
+                f_main = ("Consolas", max(8, int(11 * scale)))
+                f_sub = ("Consolas", max(8, int(10 * scale)))
+
+                canvas.create_text(cx - int(2 * scale) + jitter_x, ty + jitter_y, text="OLED // BLACKOUT", fill="#ff0055", font=f_title)
+                canvas.create_text(cx + int(2 * scale) - jitter_x, ty - jitter_y, text="OLED // BLACKOUT", fill="#00f0ff", font=f_title)
+                canvas.create_text(cx, ty, text="OLED // BLACKOUT", fill="#f8fafc", font=f_title)
 
                 # Minimalist Help Guide
-                canvas.create_line(60, 96, box_w - 60, 96, fill="#334155")
+                line_y = int(96 * scale)
+                canvas.create_line(int(60 * scale), line_y, box_w - int(60 * scale), line_y, fill="#334155")
                 dismiss_txt = "ESC / DOUBLE-CLICK  →  WAKE" if self.config.get("dismiss_mode") == "esc_dblclick" else "CLICK / ANY KEY  →  WAKE"
-                canvas.create_text(cx, 122, text=dismiss_txt, fill="#94a3b8", font=("Consolas", 11))
-                canvas.create_text(cx, 146, text=f"{hotkey_hint}  →  TOGGLE", fill="#38bdf8", font=("Consolas", 11))
-                canvas.create_text(cx, 170, text="TRAY RIGHT-CLICK  →  SETTINGS", fill="#64748b", font=("Consolas", 10))
+                canvas.create_text(cx, int(122 * scale), text=dismiss_txt, fill="#94a3b8", font=f_main)
+                canvas.create_text(cx, int(146 * scale), text=f"{hotkey_hint}  →  TOGGLE", fill="#38bdf8", font=f_main)
+                canvas.create_text(cx, int(170 * scale), text="TRAY RIGHT-CLICK  →  SETTINGS", fill="#64748b", font=f_sub)
 
-                win.after(70, _animate)
-            elif step <= 30:
-                # CRT TV power-off collapse effect
-                progress = (step - 22) / 8.0
+                win.after(self.frame_ms, _animate)
+            elif elapsed <= intro_dur + collapse_dur:
+                progress = (elapsed - intro_dur) / collapse_dur
                 half_h = max(1, int((box_h // 2) * (1.0 - progress)))
                 cy = box_h // 2
                 canvas.create_line(
                     int(box_w * 0.1 * progress), cy,
                     box_w - int(box_w * 0.1 * progress), cy,
-                    fill="#38bdf8" if step < 28 else "#ffffff",
-                    width=max(1, int(4 * (1.0 - progress))),
+                    fill="#38bdf8" if progress < 0.7 else "#ffffff",
+                    width=max(1, int(4 * scale * (1.0 - progress))),
                 )
                 if half_h > 4:
-                    canvas.create_rectangle(20, cy - half_h, box_w - 20, cy + half_h, outline="#1e293b")
-                win.after(28, _animate)
+                    canvas.create_rectangle(int(20 * scale), cy - half_h, box_w - int(20 * scale), cy + half_h, outline="#1e293b")
+                win.after(self.frame_ms, _animate)
             else:
                 canvas.destroy()
 
         _animate()
 
-    def _fade_in(self, alpha: float) -> None:
+    def _fade_in(self, start_t: float) -> None:
         if not self.is_blackout:
             self.is_animating = False
             return
-        alpha = min(1.0, alpha + 0.15)
+        alpha = min(1.0, (time.perf_counter() - start_t) / 0.20)
         for win in self.windows:
             try:
                 win.attributes("-alpha", alpha)
             except tk.TclError:
                 pass
         if alpha < 1.0:
-            self.root.after(16, lambda: self._fade_in(alpha))
+            self.root.after(self.frame_ms, lambda: self._fade_in(start_t))
         else:
             self.is_animating = False
 
@@ -401,20 +399,20 @@ class OLEDBlackoutApp:
         self.is_blackout = False
         self.is_animating = True
         self._refresh_menu()
-        self._fade_out(1.0)
+        self._fade_out(time.perf_counter())
 
-    def _fade_out(self, alpha: float) -> None:
+    def _fade_out(self, start_t: float) -> None:
         if self.is_blackout:
             self.is_animating = False
             return
-        alpha = max(0.0, alpha - 0.2)
+        alpha = max(0.0, 1.0 - (time.perf_counter() - start_t) / 0.15)
         for win in self.windows:
             try:
                 win.attributes("-alpha", alpha)
             except tk.TclError:
                 pass
         if alpha > 0.0:
-            self.root.after(16, lambda: self._fade_out(alpha))
+            self.root.after(self.frame_ms, lambda: self._fade_out(start_t))
         else:
             for win in self.windows:
                 try:
