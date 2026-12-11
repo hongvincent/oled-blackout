@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🌑 OLED Blackout
+<img src="assets/icon.png" alt="OLED Blackout Icon" width="110" />
+
+# OLED Blackout
 
 **AMOLED / OLED 모니터 번인 방지를 위한 초경량 순수 블랙(`#000000`) 유틸리티**
 
