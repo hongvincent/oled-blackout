@@ -276,8 +276,109 @@ class OLEDBlackoutApp:
 
         if self.windows:
             self.windows[0].focus_force()
+            self._show_paik_intro(self.windows[0])
 
         self._fade_in(0.0)
+
+    def _show_paik_intro(self, win: tk.Toplevel) -> None:
+        """Nam June Paik inspired video-art OSD help overlay that fades into pure black."""
+        w = win.winfo_screenwidth()
+        h = win.winfo_screenheight()
+        box_w, box_h = 520, 220
+        canvas = tk.Canvas(
+            win,
+            width=box_w,
+            height=box_h,
+            bg="#000000",
+            highlightthickness=0,
+            cursor="none",
+        )
+        canvas.place(relx=0.5, rely=0.5, anchor="center")
+
+        # Forward clicks/keys on canvas to the parent window so user can dismiss anytime
+        if self.config.get("dismiss_mode") == "esc_dblclick":
+            canvas.bind("<Double-Button-1>", lambda e: self.hide_blackout())
+        else:
+            canvas.bind("<Button-1>", lambda e: self.hide_blackout())
+            canvas.bind("<Button-3>", lambda e: self.hide_blackout())
+
+        hotkey_hint = "CMD + OPT + B" if SYSTEM == "Darwin" else "CTRL + ALT + B"
+        frames = [0]
+
+        def _animate():
+            if not self.is_blackout or not canvas.winfo_exists():
+                return
+            step = frames[0]
+            frames[0] += 1
+            canvas.delete("all")
+
+            # Phase 1 (0..22): Glitch & CRT scanlines, Phase 2 (23..32): Collapse to horizontal line & vanish
+            if step <= 22:
+                jitter_x = (-2, 2, -1, 1, 0)[step % 5] if step < 10 else 0
+                jitter_y = (1, -1, 0)[step % 3] if step < 8 else 0
+
+                # CRT scanlines
+                for y in range(8, box_h, 6):
+                    color = "#0d131a" if (y + step) % 12 == 0 else "#060608"
+                    canvas.create_line(10, y, box_w - 10, y, fill=color)
+
+                # Neon RGB frame
+                canvas.create_rectangle(
+                    12 + jitter_x, 12, box_w - 12 + jitter_x, box_h - 12,
+                    outline="#00f0ff", width=1
+                )
+                canvas.create_rectangle(
+                    16 - jitter_x, 16, box_w - 16 - jitter_x, box_h - 16,
+                    outline="#ff0055", width=1
+                )
+
+                # RGB Glitch Title
+                cx = box_w // 2
+                canvas.create_text(
+                    cx - 2 + jitter_x, 62 + jitter_y,
+                    text="OLED // BLACKOUT",
+                    fill="#ff0055",
+                    font=("Consolas", 22, "bold"),
+                )
+                canvas.create_text(
+                    cx + 2 - jitter_x, 62 - jitter_y,
+                    text="OLED // BLACKOUT",
+                    fill="#00f0ff",
+                    font=("Consolas", 22, "bold"),
+                )
+                canvas.create_text(
+                    cx, 62,
+                    text="OLED // BLACKOUT",
+                    fill="#f8fafc",
+                    font=("Consolas", 22, "bold"),
+                )
+
+                # Minimalist Help Guide
+                canvas.create_line(60, 96, box_w - 60, 96, fill="#334155")
+                dismiss_txt = "ESC / DOUBLE-CLICK  →  WAKE" if self.config.get("dismiss_mode") == "esc_dblclick" else "CLICK / ANY KEY  →  WAKE"
+                canvas.create_text(cx, 122, text=dismiss_txt, fill="#94a3b8", font=("Consolas", 11))
+                canvas.create_text(cx, 146, text=f"{hotkey_hint}  →  TOGGLE", fill="#38bdf8", font=("Consolas", 11))
+                canvas.create_text(cx, 170, text="TRAY RIGHT-CLICK  →  SETTINGS", fill="#64748b", font=("Consolas", 10))
+
+                win.after(70, _animate)
+            elif step <= 30:
+                # CRT TV power-off collapse effect
+                progress = (step - 22) / 8.0
+                half_h = max(1, int((box_h // 2) * (1.0 - progress)))
+                cy = box_h // 2
+                canvas.create_line(
+                    int(box_w * 0.1 * progress), cy,
+                    box_w - int(box_w * 0.1 * progress), cy,
+                    fill="#38bdf8" if step < 28 else "#ffffff",
+                    width=max(1, int(4 * (1.0 - progress))),
+                )
+                if half_h > 4:
+                    canvas.create_rectangle(20, cy - half_h, box_w - 20, cy + half_h, outline="#1e293b")
+                win.after(28, _animate)
+            else:
+                canvas.destroy()
+
+        _animate()
 
     def _fade_in(self, alpha: float) -> None:
         if not self.is_blackout:
